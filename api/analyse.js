@@ -17,25 +17,34 @@ Règles :
 Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
 {"assureur":"","nom":"nom court du contrat","formule":"","avantages":[{"cat":"","titre":"","resume":"","n":null,"multi":false,"montant":null,"montant_type":"par séance|par an|par équipement|par acte|au total|par jour|","periode":"par an|tous les 2 ans|par séjour|…","details":""}]}`;
 
-export default async function handler(req, res) {
-  if (req.method !== "POST") return res.status(405).json({ error: "method" });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: "nokey" });
-  const { name = "", text = "", images = [], pdf = null } = req.body || {};
-  const content = [];
-  if (typeof pdf === "string" && pdf) {
-    content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } });
+async function viaGemini(parts) {
+  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash"];
+  let last;
+  for (const model of models) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 16000 },
+      }),
+    });
+    if (r.status === 404) { last = { status: 404 }; continue; }
+    if (r.status === 429) return { status: 429 };
+    if (r.status === 400 || r.status === 401 || r.status === 403) {
+      const t = await r.text(); console.error("Gemini", r.status, t.slice(0, 500));
+      return { status: /API key|API_KEY|PERMISSION/i.test(t) ? 503 : 502 };
+    }
+    if (!r.ok) { console.error("Gemini", r.status); return { status: 502 }; }
+    const j = await r.json();
+    const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+    return { status: 200, text };
   }
-  for (const im of (Array.isArray(images) ? images : []).slice(0, 6)) {
-    if (typeof im === "string" && im) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: im } });
-  }
-  const t = String(text || "").slice(0, 70000);
-  content.push({
-    type: "text",
-    text: PROMPT + "\n\nNom du fichier : " + String(name).slice(0, 120) +
-      (t.trim() ? '\n\nContenu texte du contrat :\n"""\n' + t + '\n"""' : "\n\nLe contrat est fourni en pièce jointe ci-dessus."),
-  });
-  if (content.length === 1 && !t.trim()) return res.status(400).json({ error: "empty" });
+  console.error("Gemini: aucun modèle trouvé", last);
+  return { status: 502 };
+}
 
+async function viaClaude(content) {
   const client = new Anthropic();
   try {
     const msg = await client.beta.messages.create({
@@ -46,15 +55,49 @@ export default async function handler(req, res) {
       output_config: { effort: "medium" },
       messages: [{ role: "user", content }],
     });
-    if (msg.stop_reason === "refusal") return res.status(422).json({ error: "refusal" });
-    const out = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-    const json = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1));
-    return res.status(200).json(json);
+    if (msg.stop_reason === "refusal") return { status: 422 };
+    return { status: 200, text: msg.content.filter((b) => b.type === "text").map((b) => b.text).join("") };
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: "rate_limited" });
-    if (e instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: "nokey" });
-    if (e instanceof Anthropic.APIError) { console.error("API", e.status, e.message); return res.status(502).json({ error: "api" }); }
+    if (e instanceof Anthropic.RateLimitError) return { status: 429 };
+    if (e instanceof Anthropic.AuthenticationError) return { status: 503 };
     console.error(e);
-    return res.status(500).json({ error: "parse" });
+    return { status: 502 };
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return res.status(405).json({ error: "method" });
+  const useClaude = !!process.env.ANTHROPIC_API_KEY;
+  if (!useClaude && !process.env.GEMINI_API_KEY) return res.status(503).json({ error: "nokey" });
+  const { name = "", text = "", images = [], pdf = null } = req.body || {};
+  const files = [];
+  if (typeof pdf === "string" && pdf) files.push({ mime: "application/pdf", data: pdf });
+  for (const im of (Array.isArray(images) ? images : []).slice(0, 6)) {
+    if (typeof im === "string" && im) files.push({ mime: "image/jpeg", data: im });
+  }
+  const t = String(text || "").slice(0, 70000);
+  if (!files.length && !t.trim()) return res.status(400).json({ error: "empty" });
+  const instructions = PROMPT + "\n\nNom du fichier : " + String(name).slice(0, 120) +
+    (t.trim() ? '\n\nContenu texte du contrat :\n"""\n' + t + '\n"""' : "\n\nLe contrat est fourni en pièce jointe ci-dessus.");
+
+  const out = useClaude
+    ? await viaClaude([
+        ...files.map((f) => f.mime === "application/pdf"
+          ? { type: "document", source: { type: "base64", media_type: f.mime, data: f.data } }
+          : { type: "image", source: { type: "base64", media_type: f.mime, data: f.data } }),
+        { type: "text", text: instructions },
+      ])
+    : await viaGemini([...files.map((f) => ({ inline_data: { mime_type: f.mime, data: f.data } })), { text: instructions }]);
+
+  if (out.status !== 200) {
+    const err = { 429: "rate_limited", 503: "nokey", 422: "refusal" }[out.status] || "api";
+    return res.status(out.status).json({ error: err });
+  }
+  try {
+    const s = out.text;
+    return res.status(200).json(JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)));
+  } catch (e) {
+    console.error("JSON", e);
+    return res.status(502).json({ error: "parse" });
   }
 }

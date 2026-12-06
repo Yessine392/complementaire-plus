@@ -452,7 +452,7 @@ async function handle(files){
       const m=e.message;
       st(m==='nosample'?'La lecture automatique n\'est pas disponible ici : ouvrez la page dans Claude, ou ajoutez vos avantages à la main.':
         m==='noimg'?'Ce document est une image et la lecture d\'images n\'est pas disponible ici. Essayez un PDF texte.':
-        m==='nokey'?'La lecture automatique n\'est pas encore activée sur ce site (clé ANTHROPIC_API_KEY manquante). Vous pouvez ajouter vos avantages à la main.':
+        m==='nokey'?'La lecture automatique n\'est pas encore activée sur ce site (clé GEMINI_API_KEY à ajouter dans Vercel). Vous pouvez ajouter vos avantages à la main.':
         m==='big'?`« ${jb.name} » est trop lourd. Essayez avec moins de pages ou des photos.`:
         m==='vide'?`Aucun avantage trouvé dans « ${jb.name} ». Est-ce bien un tableau de garanties ?`:
         e.code==='rate_limited'?'Trop de demandes d\'un coup : réessayez dans une minute.':
