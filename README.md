@@ -1,0 +1,12 @@
+# Complémentaire +
+
+Déposez votre contrat de mutuelle (PDF ou photos) : l'appli le traduit en avantages simples
+(« 2 séances de kiné par an ») et vous cochez ce que vous avez utilisé.
+
+## Déploiement Vercel
+
+1. Importer ce dépôt sur https://vercel.com/new (aucun réglage de build : site statique + fonction `api/analyse.js`).
+2. Dans *Settings → Environment Variables*, ajouter `ANTHROPIC_API_KEY` (clé créée sur https://platform.claude.com).
+3. Redéployer. Sans clé, le site fonctionne mais les avantages s'ajoutent à la main.
+
+Les coches sont enregistrées dans le navigateur (localStorage) de chaque appareil.

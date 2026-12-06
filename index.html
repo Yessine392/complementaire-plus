@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complémentaire +</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, clair, rassurant ; une appli de poche, pas un formulaire d'assureur.
+   IDEA: un carnet de tickets de soins : chaque droit est un ticket qu'on poinçonne.
+   PICTURE: la liste de tickets elle-même, avec ses pastilles à poinçonner, sous un bandeau bleu qui donne le score de l'année.
+   COLOUR and TYPE: bleu profond #1b33c4 dominant, blanc, corail #ff6a4d pour l'action ; Outfit + Inter.
+   LAYOUT: bandeau plein (titre, score, dépôt), puis filtres, puis grille de tickets ; une colonne sous 600px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0f22);--ink:light-dark(#121633,#eef0fb);--mute:light-dark(#5d6385,#9aa1c4);
+--card:light-dark(#ffffff,#141a36);--line:light-dark(#e3e6f3,#262e57);--soft:light-dark(#eef1ff,#1b2350);
+--blue:#1b33c4;--band:light-dark(#1b33c4,#142591);--coral:#ff6a4d;--ok:light-dark(#1b33c4,#8fa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--band);color:#fff;padding-bottom:clamp(28px,4vw,48px)}
+.brand{display:flex;align-items:center;gap:10px;font:600 18px Outfit,sans-serif;margin-bottom:clamp(18px,3vw,32px)}
+.brand svg{width:30px;height:30px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:stretch}
+.hero h1{font-size:clamp(32px,4.4vw,50px);font-weight:700;line-height:1.05}
+.hero p.lead{color:#d6dcff;max-width:34em;margin:14px 0 22px}
+.score{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.ring{width:92px;height:92px;flex:none}
+.score b{font:700 clamp(30px,4vw,40px) Outfit,sans-serif;display:block;line-height:1}
+.score span{color:#cdd4ff;font-size:14px}
+.kpis{display:flex;gap:26px;flex-wrap:wrap}
+.drop{border:2px dashed rgba(255,255,255,.5);border-radius:22px;padding:26px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;background:rgba(255,255,255,.06);transition:background .2s,border-color .2s;min-height:230px}
+.drop.on{background:rgba(255,255,255,.16);border-color:#fff}
+.drop svg{width:54px;height:54px}
+.drop h2{font-size:22px}
+.drop small{color:#cdd4ff}
+.btn{border:0;border-radius:999px;padding:12px 20px;min-height:44px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn.coral{background:var(--coral);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid currentColor}
+.btn.plain{background:var(--soft);color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.status{margin-top:6px;font-size:14px;color:#fff;min-height:1.5em}
+.bar{height:6px;background:rgba(255,255,255,.2);border-radius:9px;overflow:hidden;width:100%;max-width:320px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--coral);transition:width .4s}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:22px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;flex:1 1 420px}
+.chip{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;font-weight:500;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip em{font-style:normal;opacity:.65;margin-left:4px}
+select,input[type=text],input[type=number],textarea{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);white-space:nowrap}
+.tog input{width:20px;height:20px;accent-color:var(--blue)}
+.cat{margin:30px 0 14px;display:flex;align-items:center;gap:10px;font-size:22px}
+.cat .ic{width:36px;height:36px;border-radius:11px;background:var(--soft);color:var(--ok);display:grid;place-items:center}
+.cat .ic svg{width:20px;height:20px}
+.cat small{font:500 14px Inter,sans-serif;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.tk{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s,opacity .2s}
+.tk::before,.tk::after{content:"";position:absolute;top:58%;width:16px;height:16px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line)}
+.tk::before{left:-9px;clip-path:inset(0 0 0 50%)}.tk::after{right:-9px;clip-path:inset(0 50% 0 0)}
+.tk.done{border-color:var(--ok)}
+.tk.done h3::after{content:" ✓";color:var(--ok)}
+.tk h3{font-size:19px;font-weight:600;padding-right:34px}
+.tk p{margin:0;color:var(--mute);font-size:15px}
+.tk .amt{font:700 24px Outfit,sans-serif;color:var(--ink);white-space:nowrap}
+.tk .amt small{font:500 13px Inter,sans-serif;color:var(--mute);margin-left:4px}
+.tk .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1.5px dashed var(--line);padding-top:12px;margin-top:auto;flex-wrap:wrap}
+.tag{font-size:12.5px;color:var(--mute);background:var(--soft);border-radius:8px;padding:3px 8px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dots{display:flex;gap:6px;flex-wrap:wrap}
+.dot{width:30px;height:30px;border-radius:50%;border:2px solid var(--blue);background:transparent;padding:0;display:grid;place-items:center;color:#fff;font-size:13px}
+:root .dot{border-color:var(--ok)}
+.dot.f{background:var(--ok);color:var(--card)}
+.ctr{display:flex;align-items:center;gap:8px;font-weight:600}
+.ctr button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--soft);font-size:18px;line-height:1}
+.check{display:flex;align-items:center;gap:8px;border:1.5px solid var(--ok);color:var(--ok);background:transparent;border-radius:999px;padding:6px 14px;min-height:38px;font-weight:600;font-size:14px}
+.tk.done .check{background:var(--ok);color:var(--card)}
+.used{font-size:13px;color:var(--mute)}
+.more{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-size:20px}
+.more:hover{background:var(--soft)}
+.empty{border:2px dashed var(--line);border-radius:22px;padding:40px 22px;text-align:center;color:var(--mute)}
+.empty h2{color:var(--ink);font-size:26px;margin-bottom:8px}
+.ctrs{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.ct{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
+.ct b{display:block}.ct small{color:var(--mute)}
+.ct button{border:0;background:var(--soft);border-radius:10px;min-height:40px;padding:0 12px;font-size:14px}
+footer{color:var(--mute);font-size:14px}
+footer .row{justify-content:flex-start;margin-top:12px}
+dialog{border:0;border-radius:22px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 30px 80px rgba(10,15,50,.35)}
+dialog::backdrop{background:rgba(8,12,40,.5)}
+dialog form{padding:24px;display:grid;gap:12px}
+dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(140%);background:#121633;color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:14px;align-items:center;transition:transform .3s;z-index:9;max-width:92vw}
+.toast.on{transform:translateX(-50%)}
+.toast button{background:var(--coral);color:#fff;border:0;border-radius:10px;min-height:38px;padding:0 14px;font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:760px){.hero{grid-template-columns:1fr}.drop{min-height:0}.two{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="9" fill="#fff"/><path d="M16 9v14M9 16h14" stroke="#ff6a4d" stroke-width="4" stroke-linecap="round"/></svg>Complémentaire +</div>
+  <div class="hero">
+    <div>
+      <h1>Ce que votre mutuelle vous offre, en clair.</h1>
+      <p class="lead">Déposez votre contrat ou votre tableau de garanties. On le traduit en avantages simples, et vous cochez au fil de l'année ce que vous avez déjà utilisé.</p>
+      <div class="score">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="12"/><circle id="arc" cx="50" cy="50" r="42" fill="none" stroke="#ff6a4d" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 264" transform="rotate(-90 50 50)" style="transition:stroke-dasharray .6s"/></svg>
+        <div class="kpis">
+          <div><b id="kUsed">0</b><span>avantages utilisés</span></div>
+          <div><b id="kLeft">0</b><span>encore disponibles</span></div>
+          <div><b id="kCt">0</b><span>contrat(s)</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="drop" id="drop">
+      <svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6h17l9 9v27H12z"/><path d="M29 6v9h9"/><path d="M25 37V22M19 28l6-6 6 6" stroke="#ff6a4d"/></svg>
+      <h2>Déposez vos contrats ici</h2>
+      <small>PDF, photos ou captures d'écran. Un PDF = un contrat ; plusieurs photos ensemble = un contrat.</small>
+      <div class="row">
+        <button class="btn coral" id="pick" type="button">Choisir des fichiers</button>
+        <button class="btn ghost" id="demo" type="button">Voir un exemple</button>
+      </div>
+      <input type="file" id="file" accept="application/pdf,image/*" multiple hidden>
+      <div class="bar" id="bar"><i></i></div>
+      <div class="status" id="status" role="status"></div>
+    </div>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="tools">
+    <div class="chips" id="chips" role="toolbar" aria-label="Catégories"></div>
+    <div style="flex:0 1 220px"><select id="ctFilter" aria-label="Contrat"></select></div>
+    <label class="tog"><input type="checkbox" id="hideDone">Masquer ce qui est fait</label>
+    <button class="btn plain" id="add" type="button">+ Ajouter un avantage</button>
+  </div>
+  <div id="list"></div>
+
+  <section id="ctSec" style="margin-top:44px" hidden>
+    <h2 style="font-size:24px;margin-bottom:14px">Mes contrats</h2>
+    <div class="ctrs" id="ctList"></div>
+  </section>
+</div></main>
+
+<footer class="band" style="padding-top:0"><div class="wrap">
+  <p id="saveNote" class="note">Vos données restent dans votre espace.</p>
+  <p>Nouvelle année ? Remettez les compteurs à zéro sans perdre vos avantages.</p>
+  <div class="row"><button class="btn plain" id="reset" type="button">Tout décocher pour une nouvelle année</button><button class="btn plain" id="wipe" type="button">Tout effacer</button></div>
+  <p class="note" style="margin-top:18px">La lecture des contrats est faite par une IA et peut se tromper : en cas de doute, vérifiez votre tableau de garanties ou appelez votre mutuelle. Les montants s'ajoutent en général au remboursement de la Sécurité sociale.</p>
+</div></footer>
+
+<dialog id="dlg"><form method="dialog" id="frm">
+  <h2 id="dlgT" style="font-size:24px">Avantage</h2>
+  <label>Nom<input type="text" id="fTitle" required placeholder="Kinésithérapie"></label>
+  <label>En une phrase simple<textarea id="fSum" rows="2" placeholder="2 séances remboursées par an"></textarea></label>
+  <div class="two">
+    <label>Catégorie<select id="fCat"></select></label>
+    <label>Contrat<select id="fCt"></select></label>
+  </div>
+  <div class="two">
+    <label>Nombre de fois (vide = illimité)<input type="number" id="fN" min="0" max="99"></label>
+    <label>Montant en €<input type="number" id="fAmt" min="0" step="0.01"></label>
+  </div>
+  <div class="two">
+    <label>Le montant est<select id="fAmtT"><option value="">—</option><option>par séance</option><option>par an</option><option>par équipement</option><option>par acte</option><option>au total</option><option>par jour</option></select></label>
+    <label>Période<input type="text" id="fPer" placeholder="par an"></label>
+  </div>
+  <label>Détails<textarea id="fDet" rows="2"></textarea></label>
+  <div class="row" style="justify-content:space-between">
+    <button class="btn plain" id="fDel" type="button" style="color:var(--coral)">Supprimer</button>
+    <div class="row"><button class="btn plain" value="cancel" formnovalidate>Annuler</button><button class="btn coral" id="fOk" value="ok">Enregistrer</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="ask"><form method="dialog" style="padding:24px;display:grid;gap:14px">
+  <h2 id="askT" style="font-size:22px"></h2><p id="askP" style="margin:0;color:var(--mute)"></p>
+  <div class="row" style="justify-content:flex-end"><button class="btn plain" value="no">Annuler</button><button class="btn coral" value="yes">Confirmer</button></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastB" type="button">Annuler</button></div>
+
+<script>
+{
+const CATS=[
+ ['soins','Médecins & soins','M4 12h4l2-5 4 10 2-5h4'],
+ ['para','Kiné & paramédical','M12 4a2 2 0 1 0 0 .1M8 21l2-7-3-3 5-3 3 4h3M10 14l4 2v5'],
+ ['douces','Médecines douces','M12 21c-5-3-8-7-8-11a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 4-3 8-8 11z'],
+ ['dentaire','Dentaire','M7 4c-3 0-4 3-3 6l2 10h2l1-5h2l1 5h2l2-10c1-3 0-6-3-6-2 0-3 1-3 1s-1-1-3-1z'],
+ ['optique','Optique','M3 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0M15 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9 14h6M3 14l2-7M21 14l-2-7'],
+ ['audition','Audition','M8 18c0 2 2 3 4 3s3-2 3-4c0-3 4-4 4-9a7 7 0 0 0-14 0M9 9a3 3 0 0 1 6 0'],
+ ['hospi','Hospitalisation','M3 20V7M3 14h18v6M21 14v-3a3 3 0 0 0-3-3h-7v6M7 11a1.5 1.5 0 1 0 0 .1'],
+ ['pharma','Pharmacie','M4.5 13.5l6-6a4.2 4.2 0 0 1 6 6l-6 6a4.2 4.2 0 0 1-6-6zM7.5 10.5l6 6'],
+ ['prevention','Prévention & bien-être','M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4'],
+ ['maternite','Maternité','M12 7a3 3 0 1 0 0-.1M8 21v-5c0-3 2-6 4-6s4 3 4 6v5'],
+ ['autre','Autres services','M5 12h.01M12 12h.01M19 12h.01']];
+const CATMAP=Object.fromEntries(CATS.map(c=>[c[0],c]));
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${'<path d="'+(CATMAP[k]||CATMAP.autre)[2]+'"/>'}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const eur=n=>n==null||n===''||isNaN(n)?'':(Math.round(n*100)/100).toLocaleString('fr-FR',{maximumFractionDigits:2})+' €';
+
+let S={contracts:[],items:[],year:new Date().getFullYear()};
+let cat='all',ctF='all',db=null,docRef=null,sample=null,saveT=null,undo=null;
+
+/* ---------- persistance ---------- */
+const LS='complementaire-plus-v1';
+try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+function save(){
+  try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
+  if(!docRef)return;
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>docRef.set({json:JSON.stringify(S),at:Date.now()}).then(()=>$('saveNote').textContent='Enregistré dans votre espace Claude, privé, sur tous vos appareils.').catch(()=>$('saveNote').textContent='Enregistré sur cet appareil uniquement.'),600);
+}
+(async()=>{
+  try{
+    if(typeof claude==='undefined'){$('saveNote').textContent='Enregistré sur cet appareil (dans ce navigateur).';return}
+    const user=await claude.use('user');db=await claude.use('db');
+    if(!db||!user){$('saveNote').textContent='Enregistré sur cet appareil uniquement.';return}
+    const id=await user.id();docRef=db.collection('data/users/'+id).doc('etat');
+    const snap=await docRef.get();
+    const d=snap&&(snap.data?snap.data():snap);
+    if(d&&d.json){const remote=JSON.parse(d.json);if(remote.items&&(remote.items.length||!S.items.length)){S=Object.assign(S,remote);render()}}
+    else if(S.items.length)save();
+    $('saveNote').textContent='Enregistré dans votre espace Claude, privé, sur tous vos appareils.';
+  }catch(e){$('saveNote').textContent='Enregistré sur cet appareil uniquement.'}
+})();
+const sampleP=(async()=>{try{if(typeof claude==='undefined')return null;return await claude.use('sample')}catch(e){return null}})();
+sampleP.then(s=>sample=s);
+
+/* ---------- rendu ---------- */
+const isDone=i=>i.n?i.used.length>=i.n:(!i.multi&&i.used.length>0);
+function render(){
+  const its=S.items.filter(i=>ctF==='all'||i.ct===ctF);
+  const done=its.filter(isDone).length;
+  $('kUsed').textContent=its.reduce((a,i)=>a+(i.used.length?1:0),0);
+  $('kLeft').textContent=its.length-done;
+  $('kCt').textContent=S.contracts.length;
+  const pct=its.length?its.filter(i=>i.used.length).length/its.length:0;
+  $('arc').setAttribute('stroke-dasharray',(pct*264).toFixed(1)+' 264');
+  const counts={};its.forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
+  $('chips').innerHTML=`<button class="chip" data-c="all" aria-pressed="${cat==='all'}">Tout<em>${its.length}</em></button>`+
+    CATS.filter(c=>counts[c[0]]).map(c=>`<button class="chip" data-c="${c[0]}" aria-pressed="${cat===c[0]}">${c[1]}<em>${counts[c[0]]}</em></button>`).join('');
+  $('ctFilter').innerHTML=`<option value="all">Tous les contrats</option>`+S.contracts.map(c=>`<option value="${esc(c.id)}"${ctF===c.id?' selected':''}>${esc(c.name)}</option>`).join('');
+  const hide=$('hideDone').checked;
+  const show=its.filter(i=>(cat==='all'||i.cat===cat)&&!(hide&&isDone(i)));
+  if(!S.items.length){
+    $('list').innerHTML=`<div class="empty"><h2>Aucun contrat pour l'instant</h2><p>Déposez votre tableau de garanties en haut de la page, ou regardez l'exemple pour voir à quoi ça ressemble.</p></div>`;
+  }else if(!show.length){
+    $('list').innerHTML=`<div class="empty"><h2>Rien à afficher</h2><p>${hide?'Tout est fait dans cette catégorie, bravo.':'Aucun avantage ne correspond à ce filtre.'}</p></div>`;
+  }else{
+    $('list').innerHTML=CATS.filter(c=>show.some(i=>i.cat===c[0])).map(c=>{
+      const g=show.filter(i=>i.cat===c[0]);
+      return `<h2 class="cat"><span class="ic">${ic(c[0])}</span>${c[1]}<small>${g.filter(isDone).length}/${g.length} fait</small></h2><div class="grid">${g.map(card).join('')}</div>`}).join('');
+  }
+  $('ctSec').hidden=!S.contracts.length;
+  $('ctList').innerHTML=S.contracts.map(c=>{const n=S.items.filter(i=>i.ct===c.id).length;
+    return `<div class="ct"><div><b>${esc(c.name)}</b><small>${esc(c.insurer||'')}${c.insurer?' · ':''}${n} avantage(s)${c.demo?' · exemple':''}</small></div><button data-delct="${esc(c.id)}" type="button">Retirer</button></div>`}).join('');
+}
+function card(i){
+  const ct=S.contracts.find(c=>c.id===i.ct);
+  let ctl;
+  if(i.n&&i.n<=12){
+    ctl=`<div class="dots" role="group" aria-label="Utilisations">${Array.from({length:i.n},(_,k)=>`<button class="dot${k<i.used.length?' f':''}" data-dot="${k}" type="button" aria-label="Utilisation ${k+1}${k<i.used.length?' (faite)':''}">${k<i.used.length?'✓':''}</button>`).join('')}</div>`;
+  }else if(i.n){
+    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${i.used.length} / ${i.n}<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
+  }else if(i.multi){
+    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${i.used.length} fois<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
+  }else{
+    ctl=`<button class="check" data-toggle type="button">${i.used.length?'✓ Fait':'Marquer comme fait'}</button>`;
+  }
+  const last=i.used.length?i.used[i.used.length-1]:null;
+  const amt=i.amt!=null&&i.amt!==''?`<div class="amt">${esc(eur(i.amt))}<small>${esc(i.amtT||'')}</small></div>`:'';
+  return `<article class="tk${isDone(i)?' done':''}" data-id="${esc(i.id)}">
+    <button class="more" data-edit type="button" aria-label="Modifier">⋯</button>
+    <h3>${esc(i.title)}</h3>${amt}
+    <p>${esc(i.sum)}</p>${i.det?`<p class="note">${esc(i.det)}</p>`:''}
+    <div class="meta">${ctl}<span class="tag" title="${esc(ct?ct.name:'')}">${esc(ct?ct.name:'')}</span></div>
+    ${last?`<div class="used">Dernière fois : ${new Date(last+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}</div>`:''}
+  </article>`;
+}
+
+/* ---------- interactions ---------- */
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){cat=b.dataset.c;render()}});
+$('ctFilter').addEventListener('change',e=>{ctF=e.target.value;render()});
+$('hideDone').addEventListener('change',render);
+$('list').addEventListener('click',e=>{
+  const t=e.target.closest('button');const a=e.target.closest('.tk');if(!t||!a)return;
+  const i=S.items.find(x=>x.id===a.dataset.id);if(!i)return;
+  if(t.dataset.dot!=null){const k=+t.dataset.dot;if(k<i.used.length)i.used=i.used.slice(0,k);else while(i.used.length<=k)i.used.push(today())}
+  else if(t.hasAttribute('data-plus')){if(!i.n||i.used.length<i.n)i.used.push(today())}
+  else if(t.hasAttribute('data-minus'))i.used.pop();
+  else if(t.hasAttribute('data-toggle'))i.used=i.used.length?[]:[today()];
+  else if(t.hasAttribute('data-edit'))return openEdit(i);
+  save();render();
+});
+$('ctList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-delct]');if(!b)return;const c=S.contracts.find(x=>x.id===b.dataset.delct);
+  if(!await confirmBox('Retirer « '+c.name+' » ?','Ses avantages seront retirés aussi.'))return;
+  const prev=JSON.stringify(S);S.contracts=S.contracts.filter(x=>x!==c);S.items=S.items.filter(i=>i.ct!==c.id);if(ctF===c.id)ctF='all';
+  save();render();toast('Contrat retiré',()=>{S=JSON.parse(prev);save();render()});
+});
+$('reset').addEventListener('click',async()=>{if(!await confirmBox('Nouvelle année ?','Toutes les cases seront décochées. Vos avantages restent en place.'))return;
+  const prev=JSON.stringify(S);S.items.forEach(i=>i.used=[]);S.year=new Date().getFullYear();save();render();toast('Compteurs remis à zéro',()=>{S=JSON.parse(prev);save();render()})});
+$('wipe').addEventListener('click',async()=>{if(!await confirmBox('Tout effacer ?','Contrats, avantages et coches seront supprimés.'))return;
+  const prev=JSON.stringify(S);S={contracts:[],items:[],year:new Date().getFullYear()};ctF='all';cat='all';save();render();toast('Tout a été effacé',()=>{S=JSON.parse(prev);save();render()})});
+
+function confirmBox(t,p){return new Promise(r=>{const d=$('ask');$('askT').textContent=t;$('askP').textContent=p;d.returnValue='';d.showModal();d.addEventListener('close',()=>r(d.returnValue==='yes'),{once:true})})}
+function toast(msg,fn){undo=fn;$('toastT').textContent=msg;$('toastB').hidden=!fn;$('toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('on'),6000)}
+$('toastB').addEventListener('click',()=>{if(undo)undo();undo=null;$('toast').classList.remove('on')});
+
+/* ---------- édition ---------- */
+$('fCat').innerHTML=CATS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
+let editing=null;
+function openEdit(i){
+  editing=i||null;
+  if(!S.contracts.length)S.contracts.push({id:'perso',name:'Ajouts manuels',insurer:''});
+  $('fCt').innerHTML=S.contracts.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  $('dlgT').textContent=i?'Modifier l\'avantage':'Ajouter un avantage';
+  $('fTitle').value=i?i.title:'';$('fSum').value=i?i.sum:'';$('fCat').value=i?i.cat:(cat!=='all'?cat:'soins');
+  $('fCt').value=i?i.ct:(ctF!=='all'?ctF:S.contracts[0].id);$('fN').value=i&&i.n?i.n:'';$('fAmt').value=i&&i.amt!=null?i.amt:'';
+  $('fAmtT').value=i?i.amtT||'':'';$('fPer').value=i?i.per||'':'par an';$('fDet').value=i?i.det||'':'';
+  $('fDel').hidden=!i;$('dlg').returnValue='';$('dlg').showModal();
+}
+$('add').addEventListener('click',()=>openEdit(null));
+$('dlg').addEventListener('close',()=>{
+  if($('dlg').returnValue!=='ok'||!$('fTitle').value.trim())return;
+  const v={title:$('fTitle').value.trim(),sum:$('fSum').value.trim(),cat:$('fCat').value,ct:$('fCt').value,n:parseInt($('fN').value)||null,
+    amt:$('fAmt').value===''?null:+$('fAmt').value,amtT:$('fAmtT').value,per:$('fPer').value.trim(),det:$('fDet').value.trim()};
+  if(editing){Object.assign(editing,v);if(editing.n&&editing.used.length>editing.n)editing.used.length=editing.n}
+  else S.items.push(Object.assign({id:uid(),used:[]},v));
+  save();render();
+});
+$('fDel').addEventListener('click',()=>{const i=editing;if(!i)return;$('dlg').close();const prev=JSON.stringify(S);
+  S.items=S.items.filter(x=>x!==i);save();render();toast('Avantage supprimé',()=>{S=JSON.parse(prev);save();render()})});
+
+/* ---------- dépôt & lecture ---------- */
+const drop=$('drop');
+$('pick').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>{handle([...e.target.files]);e.target.value=''});
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>handle([...e.dataTransfer.files]));
+const st=(m,p)=>{$('status').textContent=m;$('bar').style.display=p==null?'none':'block';$('bar').firstElementChild.style.width=(p||0)+'%'};
+
+function loadScript(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('script'));document.head.appendChild(s)})}
+let pdfReady=null;
+function pdfLib(){
+  if(!pdfReady){const b='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    pdfReady=loadScript(b+'pdf.min.js').then(()=>loadScript(b+'pdf.worker.min.js')).then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=b+'pdf.worker.min.js';return window.pdfjsLib})}
+  return pdfReady;
+}
+function canvasBlob(c){return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
+async function imgBlob(file){
+  const bmp=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return canvasBlob(c);
+}
+async function readPdf(file){
+  const lib=await pdfLib();const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+  let text='';const n=Math.min(pdf.numPages,30);
+  for(let p=1;p<=n;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();
+    let line='',lastY=null;for(const it of tc.items){const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>3){text+=line+'\n';line=''}line+=it.str+' ';lastY=y}
+    text+=line+'\n\n--- page '+p+' ---\n';}
+  const images=[];
+  if(text.replace(/\s|---|page \d+/g,'').length<300*Math.min(n,3)){
+    for(let p=1;p<=Math.min(n,6);p++){const pg=await pdf.getPage(p);const vp0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:Math.min(2.2,1800/Math.max(vp0.width,vp0.height))});
+      const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;images.push(await canvasBlob(c))}
+  }
+  return {text:text.slice(0,70000),images};
+}
+
+const PROMPT=`Tu es un expert des contrats de complémentaire santé (mutuelles) en France. On te donne le contenu d'un contrat ou d'un tableau de garanties.
+Ta mission : traduire ce contrat en une liste d'avantages CONCRETS et TRÈS SIMPLES à comprendre pour quelqu'un qui n'y connaît rien, du type « 3 séances d'ostéopathie par an, jusqu'à 40 € chacune » ou « 150 € tous les 2 ans pour des lunettes ».
+
+Règles :
+- Une entrée par avantage réellement utilisable (consultations, kiné, ostéo, dentaire, lunettes, lentilles, audioprothèses, chambre particulière, pharmacie, vaccins, forfaits bien-être, téléconsultation, assistance, etc.).
+- Ignore les lignes à 0 € ou « non pris en charge ».
+- Quand c'est exprimé en % de la base de remboursement (BR), traduis simplement (ex. « 200 % BR » : « remboursé jusqu'à 2 fois le tarif de la Sécu, Sécu comprise »). Donne un montant en euros seulement s'il est écrit en euros dans le contrat.
+- Mentionne le 100 % Santé (reste à charge zéro) pour optique, dentaire et audition s'il s'applique.
+- "n" = nombre de fois où l'on peut utiliser l'avantage sur la période (ex. 2 séances) ; null s'il n'y a pas de limite en nombre.
+- "multi" = true si c'est un acte qu'on peut faire plusieurs fois sans limite (consultations, pharmacie), sinon false.
+- "cat" parmi : soins, para, douces, dentaire, optique, audition, hospi, pharma, prevention, maternite, autre. (para = kiné, infirmier, orthophonie… ; douces = ostéopathie, chiropraxie, acupuncture, diététicien, psychologue…)
+- "titre" : 1 à 4 mots. "resume" : une phrase de moins de 20 mots, tutoiement interdit, vouvoiement. "details" : conditions importantes (délai d'attente, prescription nécessaire, plafond…) ou "".
+- Si le contrat a plusieurs niveaux/formules et qu'on ne sait pas lequel s'applique, prends celui qui semble souscrit, sinon le premier, et précise-le dans "formule".
+
+Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
+{"assureur":"","nom":"nom court du contrat","formule":"","avantages":[{"cat":"","titre":"","resume":"","n":null,"multi":false,"montant":null,"montant_type":"par séance|par an|par équipement|par acte|au total|par jour|","periode":"par an|tous les 2 ans|par séjour|…","details":""}]}`;
+
+const b64=async b=>{const u=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+async function viaApi(name,{text,images,pdf}){
+  st('Lecture du contrat en cours… (environ une minute)',55);
+  let r;
+  try{r=await fetch('/api/analyse',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({name,text:text||'',images:await Promise.all((images||[]).slice(0,6).map(b64)),pdf:pdf?await b64(pdf):null})})}
+  catch(e){throw new Error('nosample')}
+  if(r.status===503)throw new Error('nokey');
+  if(r.status===404)throw new Error('nosample');
+  if(r.status===413)throw new Error('big');
+  if(!r.ok){const e=new Error('api');if(r.status===429)e.code='rate_limited';throw e}
+  return r.json();
+}
+async function analyse(name,text,images,pdf){
+  if(!sample)return viaApi(name,{text,images,pdf});
+  let imgs=images;
+  if(imgs.length){const lim=await sample.limits().catch(()=>({}));if(!lim.images){if(!text.trim())throw new Error('noimg');imgs=[]}}
+  const input=PROMPT+'\n\nNom du fichier : '+name+(text.trim()?'\n\nContenu texte du contrat :\n"""\n'+text+'\n"""':'\n\nLe contrat est fourni en images ci-jointes.');
+  let got=0;
+  const r=await sample(input,{modelTier:'complex',images:imgs.length?imgs.slice(0,8):undefined,onText:({text})=>{got=text.length;st('Lecture du contrat en cours… '+(got>20?'(analyse des garanties)':''),Math.min(92,40+got/80))}});
+  const t=r.text;const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+  return j;
+}
+function addContract(j,fname,demo){
+  const c={id:uid(),name:(j.nom||fname||'Mon contrat').slice(0,60)+(j.formule?' · '+String(j.formule).slice(0,30):''),insurer:String(j.assureur||'').slice(0,60),added:today(),demo:!!demo};
+  S.contracts.push(c);
+  (j.avantages||[]).forEach(a=>{
+    const n=parseInt(a.n);const amt=parseFloat(a.montant);
+    S.items.push({id:uid(),ct:c.id,cat:CATMAP[a.cat]?a.cat:'autre',title:String(a.titre||'Avantage').slice(0,60),sum:String(a.resume||'').slice(0,200),
+      n:n>0&&n<100?n:null,multi:!!a.multi,amt:isNaN(amt)?null:amt,amtT:String(a.montant_type||'').includes('|')?'':String(a.montant_type||''),per:String(a.periode||''),det:String(a.details||'').slice(0,240),used:[]});
+  });
+  return c;
+}
+async function handle(files){
+  files=files.filter(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name)||f.type.startsWith('image/'));
+  if(!files.length){st('Format non reconnu : déposez un PDF ou des images.');return}
+  const pdfs=files.filter(f=>!f.type.startsWith('image/')),pics=files.filter(f=>f.type.startsWith('image/'));
+  sample=await sampleP;
+  const jobs=pdfs.map(f=>({name:f.name,run:()=>!sample&&f.size<3e6?Promise.resolve({text:'',images:[],pdf:f}):readPdf(f)}));
+  if(pics.length)jobs.push({name:pics.length>1?pics.length+' photos':pics[0].name,run:async()=>({text:'',images:await Promise.all(pics.slice(0,8).map(imgBlob))})});
+  $('pick').disabled=true;let ok=0;
+  for(const [k,jb] of jobs.entries()){
+    try{
+      st(`Ouverture de « ${jb.name} »${jobs.length>1?` (${k+1}/${jobs.length})`:''}…`,15);
+      const {text,images,pdf}=await jb.run();
+      st('Lecture du contrat en cours…',35);
+      const j=await analyse(jb.name,text,images,pdf);
+      if(!(j.avantages||[]).length)throw new Error('vide');
+      const demoCt=S.contracts.filter(c=>c.demo);if(demoCt.length){const ids=demoCt.map(c=>c.id);S.contracts=S.contracts.filter(c=>!c.demo);S.items=S.items.filter(i=>!ids.includes(i.ct))}
+      const c=addContract(j,jb.name.replace(/\.pdf$/i,''));ok++;ctF='all';cat='all';save();render();
+      st(`« ${c.name} » : ${j.avantages.length} avantages trouvés.`);
+    }catch(e){
+      const m=e.message;
+      st(m==='nosample'?'La lecture automatique n\'est pas disponible ici : ouvrez la page dans Claude, ou ajoutez vos avantages à la main.':
+        m==='noimg'?'Ce document est une image et la lecture d\'images n\'est pas disponible ici. Essayez un PDF texte.':
+        m==='nokey'?'La lecture automatique n\'est pas encore activée sur ce site (clé ANTHROPIC_API_KEY manquante). Vous pouvez ajouter vos avantages à la main.':
+        m==='big'?`« ${jb.name} » est trop lourd. Essayez avec moins de pages ou des photos.`:
+        m==='vide'?`Aucun avantage trouvé dans « ${jb.name} ». Est-ce bien un tableau de garanties ?`:
+        e.code==='rate_limited'?'Trop de demandes d\'un coup : réessayez dans une minute.':
+        e.code==='not_granted'?'Autorisez la lecture par Claude pour analyser vos contrats.':
+        `Impossible de lire « ${jb.name} ». Réessayez, ou ajoutez les avantages à la main.`);
+      if(e.code==='rate_limited'||e.code==='not_granted')break;
+    }
+  }
+  $('pick').disabled=false;
+  if(ok&&ok===jobs.length&&jobs.length>1)st(`${ok} contrats ajoutés.`);
+  if(ok)document.querySelector('main').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+}
+
+$('demo').addEventListener('click',()=>{
+  if(S.contracts.some(c=>c.demo)){st('L\'exemple est déjà affiché.');return}
+  addContract({assureur:'Mutuelle exemple',nom:'Contrat exemple',formule:'Niveau 3',avantages:[
+   {cat:'soins',titre:'Médecin généraliste',resume:'Consultations remboursées à 100 %, sans reste à charge chez un médecin conventionné.',multi:true,periode:'par an'},
+   {cat:'soins',titre:'Spécialistes',resume:'Remboursé jusqu\'à 2 fois le tarif de la Sécu, dépassements compris.',multi:true,details:'Médecins adhérents OPTAM : meilleur remboursement.'},
+   {cat:'para',titre:'Kinésithérapie',resume:'2 séances hors prescription remboursées par an.',n:2,montant:30,montant_type:'par séance',periode:'par an'},
+   {cat:'douces',titre:'Ostéopathie',resume:'3 séances par an chez un ostéopathe diplômé.',n:3,montant:40,montant_type:'par séance',periode:'par an'},
+   {cat:'douces',titre:'Psychologue',resume:'4 séances par an, en plus du dispositif Mon soutien psy.',n:4,montant:35,montant_type:'par séance',periode:'par an'},
+   {cat:'dentaire',titre:'Détartrage',resume:'Un détartrage par an remboursé intégralement.',n:1,periode:'par an'},
+   {cat:'dentaire',titre:'Couronnes 100 % Santé',resume:'Couronnes du panier 100 % Santé sans rien payer.',multi:true},
+   {cat:'optique',titre:'Lunettes',resume:'Une paire tous les 2 ans, monture et verres compris.',n:1,montant:250,montant_type:'par équipement',periode:'tous les 2 ans',details:'Ou équipement 100 % Santé sans reste à charge.'},
+   {cat:'optique',titre:'Lentilles',resume:'Un forfait lentilles chaque année, même non remboursées par la Sécu.',n:1,montant:100,montant_type:'par an',periode:'par an'},
+   {cat:'audition',titre:'Appareils auditifs',resume:'Appareils 100 % Santé sans reste à charge, une fois tous les 4 ans.',n:1,periode:'tous les 4 ans'},
+   {cat:'hospi',titre:'Chambre particulière',resume:'Jusqu\'à 60 € par nuit pour une chambre seule à l\'hôpital.',montant:60,montant_type:'par jour',multi:true},
+   {cat:'prevention',titre:'Vaccins non remboursés',resume:'Vaccins de voyage ou grippe remboursés une fois par an.',n:1,montant:50,montant_type:'par an',periode:'par an'},
+   {cat:'prevention',titre:'Sport santé',resume:'Une participation à votre abonnement de sport chaque année.',n:1,montant:60,montant_type:'par an',periode:'par an'},
+   {cat:'autre',titre:'Téléconsultation',resume:'Un médecin en visio 24h/24, gratuitement et sans limite.',multi:true}
+  ]},'',true);
+  const ex=S.items.slice(-14);ex[2].used=[today()];ex[5].used=[today()];
+  save();render();st('Voici un exemple. Déposez votre vrai contrat pour le remplacer.');
+});
+
+render();
+}
+</script>
+</body>
+</html>
