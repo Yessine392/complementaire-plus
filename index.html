@@ -398,7 +398,9 @@ Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
 {"assureur":"","nom":"nom court du contrat","formule":"","avantages":[{"cat":"","titre":"","resume":"","n":null,"multi":false,"montant":null,"montant_type":"par séance|par an|par équipement|par acte|au total|par jour|","periode":"par an|tous les 2 ans|par séjour|…","details":""}]}`;
 
 /* ---------- IA locale (Qwen3.5-2B dans le navigateur, WebGPU) ---------- */
-const LOCAL_ID='onnx-community/Qwen3.5-2B-ONNX-OPT';
+const LOCAL={gpu:{id:'onnx-community/Qwen3.5-2B-ONNX-OPT',device:'webgpu',dtype:{embed_tokens:'q4',vision_encoder:'fp16',decoder_model_merged:'q4'},size:2.2e9},
+  cpu:{id:'onnx-community/Qwen3.5-0.8B-ONNX-OPT',device:'wasm',dtype:{embed_tokens:'q4',vision_encoder:'q4',decoder_model_merged:'q4'},size:0.9e9}};
+let mode=null;
 const LOCAL_PROMPT=`Tu lis un tableau de garanties de mutuelle santé française. Liste les avantages concrets, en phrases très simples, au vouvoiement.
 Ignore ce qui vaut 0 € ou « non pris en charge ». Si c'est en % BR, écris par exemple « remboursé jusqu'à 2 fois le tarif de la Sécu ». Mets un montant seulement s'il est écrit en euros.
 cat : soins (médecins), para (kiné, infirmier, orthophonie), douces (ostéo, chiro, psy, diététicien), dentaire, optique, audition, hospi, pharma, prevention, maternite, autre.
@@ -406,17 +408,18 @@ n : nombre de fois autorisé (ex. 3 séances), sinon null. multi : true si on pe
 Réponds uniquement avec ce JSON :
 {"assureur":"","nom":"","avantages":[{"cat":"douces","titre":"Ostéopathie","resume":"3 séances par an, jusqu'à 40 € chacune.","n":3,"multi":false,"montant":40,"montant_type":"par séance","periode":"par an","details":""}]}`;
 let local=null,localP=null;
-async function hasGPU(){try{return !!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){return false}}
+async function hasGPU(){try{if(!navigator.gpu)return false;return !!(await navigator.gpu.requestAdapter()||await navigator.gpu.requestAdapter({powerPreference:'low-power'}))}catch(e){return false}}
 function loadLocal(){
   if(localP)return localP;
   localP=(async()=>{
     const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0');
-    const files={};const fmt=x=>(x/1e9).toLocaleString('fr-FR',{maximumFractionDigits:2});
-    const cb=p=>{if(p.status==='progress'&&p.total){files[p.file]=[p.loaded,p.total];let l=0,t=0;for(const [a,b] of Object.values(files)){l+=a;t+=b}t=Math.max(t,2.2e9);
+    const M=LOCAL[mode];const files={};const fmt=x=>(x/1e9).toLocaleString('fr-FR',{maximumFractionDigits:2});
+    const cb=p=>{if(p.status==='progress'&&p.total){files[p.file]=[p.loaded,p.total];let l=0,t=0;for(const [a,b] of Object.values(files)){l+=a;t+=b}t=Math.max(t,M.size);
       st(`Installation de l'IA sur votre appareil (une seule fois) : ${fmt(l)} / ${fmt(t)} Go`,5+30*l/t)}};
-    const processor=await T.AutoProcessor.from_pretrained(LOCAL_ID,{progress_callback:cb});
-    const model=await T.Qwen3_5ForConditionalGeneration.from_pretrained(LOCAL_ID,{dtype:{embed_tokens:'q4',vision_encoder:'fp16',decoder_model_merged:'q4'},device:'webgpu',progress_callback:cb});
-    try{localStorage.setItem(LS+'-ia','1')}catch(e){}
+    if(mode==='cpu'&&T.env?.backends?.onnx?.wasm)T.env.backends.onnx.wasm.numThreads=self.crossOriginIsolated?Math.min(8,navigator.hardwareConcurrency||4):1;
+    const processor=await T.AutoProcessor.from_pretrained(M.id,{progress_callback:cb});
+    const model=await T.Qwen3_5ForConditionalGeneration.from_pretrained(M.id,{dtype:M.dtype,device:M.device,progress_callback:cb});
+    try{localStorage.setItem(LS+'-ia-'+mode,'1')}catch(e){}
     return local={T,processor,model};
   })();
   localP.catch(()=>{localP=null});
@@ -446,9 +449,9 @@ async function toRaw(T,blob){
   return raw.resize(w,h);
 }
 async function viaLocal(name,{text,images}){
-  if(!await hasGPU())throw new Error('nogpu');
-  let first=true;try{first=!localStorage.getItem(LS+'-ia')}catch(e){}
-  if(first&&!local&&!await confirmBox('Installer l\'IA sur cet appareil ?','La lecture se fait entièrement sur votre appareil : votre contrat n\'est envoyé nulle part. La première fois, l\'IA (environ 2,2 Go) est téléchargée puis gardée en mémoire. Préférez le Wi-Fi et un ordinateur récent.'))throw new Error('cancel');
+  if(!mode)mode=await hasGPU()?'gpu':'cpu';
+  let first=true;try{first=!localStorage.getItem(LS+'-ia-'+mode)}catch(e){}
+  if(first&&!local&&!await confirmBox('Installer l\'IA sur cet appareil ?','La lecture se fait entièrement sur votre appareil : votre contrat n\'est envoyé nulle part. La première fois, l\'IA (environ '+(mode==='gpu'?'2,2':'0,9')+' Go) est téléchargée puis gardée en mémoire. Préférez le Wi-Fi.'+(mode==='cpu'?' Votre navigateur n\'a pas d\'accélération graphique (WebGPU) : une version plus légère tournera sur le processeur, comptez plusieurs minutes par contrat.':'')))throw new Error('cancel');
   const {T}=await loadLocal();
   const res={assureur:'',nom:'',avantages:[]};const seen=new Set();
   const add=j=>{res.assureur=res.assureur||j.assureur||'';res.nom=res.nom||j.nom||'';
