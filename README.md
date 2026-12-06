@@ -3,13 +3,14 @@
 Déposez votre contrat de mutuelle (PDF ou photos) : l'appli le traduit en avantages simples
 (« 2 séances de kiné par an ») et vous cochez ce que vous avez utilisé.
 
+Site 100 % statique, sans serveur ni API : la lecture des contrats se fait **dans le navigateur**
+avec le modèle open source Qwen3.5-2B (transformers.js + WebGPU). Le contrat ne quitte jamais l'appareil.
+
+- Premier usage : environ 2,2 Go téléchargés une fois depuis Hugging Face, puis gardés en cache.
+- Nécessite WebGPU (Chrome ou Edge récent sur ordinateur ; certains téléphones récents).
+- Sans WebGPU, les avantages s'ajoutent à la main.
+- Les coches sont enregistrées dans le navigateur (localStorage) de chaque appareil.
+
 ## Déploiement Vercel
 
-1. Importer ce dépôt sur https://vercel.com/new (aucun réglage de build : site statique + fonction `api/analyse.js`).
-2. Dans *Settings → Environment Variables*, ajouter **une** des deux clés :
-   - `GEMINI_API_KEY` : clé gratuite créée sur https://aistudio.google.com/apikey (en formule gratuite, Google peut utiliser les données envoyées pour améliorer ses produits) ;
-   - ou `ANTHROPIC_API_KEY` (payante, prioritaire si présente).
-   Optionnel : `GEMINI_MODEL` pour forcer un modèle (par défaut `gemini-flash-latest`).
-3. Redéployer. Sans clé, le site fonctionne mais les avantages s'ajoutent à la main.
-
-Les coches sont enregistrées dans le navigateur (localStorage) de chaque appareil.
+Importer ce dépôt sur https://vercel.com/new et cliquer sur Deploy : aucun réglage ni variable d'environnement.

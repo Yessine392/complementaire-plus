@@ -155,7 +155,7 @@ dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
   <p id="saveNote" class="note">Vos données restent dans votre espace.</p>
   <p>Nouvelle année ? Remettez les compteurs à zéro sans perdre vos avantages.</p>
   <div class="row"><button class="btn plain" id="reset" type="button">Tout décocher pour une nouvelle année</button><button class="btn plain" id="wipe" type="button">Tout effacer</button></div>
-  <p class="note" style="margin-top:18px">La lecture des contrats est faite par une IA et peut se tromper : en cas de doute, vérifiez votre tableau de garanties ou appelez votre mutuelle. Les montants s'ajoutent en général au remboursement de la Sécurité sociale.</p>
+  <p class="note" style="margin-top:18px">La lecture des contrats est faite par une IA (ici, Qwen3.5 sur votre appareil) et peut se tromper : en cas de doute, vérifiez votre tableau de garanties ou appelez votre mutuelle. Les montants s'ajoutent en général au remboursement de la Sécurité sociale.</p>
 </div></footer>
 
 <dialog id="dlg"><form method="dialog" id="frm">
@@ -236,7 +236,7 @@ function save(){
   }catch(e){$('saveNote').textContent='Enregistré sur cet appareil uniquement.'}
 })();
 const sampleP=(async()=>{try{if(typeof claude==='undefined')return null;return await claude.use('sample')}catch(e){return null}})();
-sampleP.then(s=>sample=s);
+sampleP.then(s=>{sample=s;if(!s)document.querySelector('#drop small').textContent='PDF, photos ou captures d\'écran. L\'IA tourne sur votre appareil : votre contrat n\'est envoyé nulle part.'});
 
 /* ---------- rendu ---------- */
 const isDone=i=>i.n?i.used.length>=i.n:(!i.multi&&i.used.length>0);
@@ -397,21 +397,77 @@ Règles :
 Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
 {"assureur":"","nom":"nom court du contrat","formule":"","avantages":[{"cat":"","titre":"","resume":"","n":null,"multi":false,"montant":null,"montant_type":"par séance|par an|par équipement|par acte|au total|par jour|","periode":"par an|tous les 2 ans|par séjour|…","details":""}]}`;
 
-const b64=async b=>{const u=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
-async function viaApi(name,{text,images,pdf}){
-  st('Lecture du contrat en cours… (environ une minute)',55);
-  let r;
-  try{r=await fetch('/api/analyse',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({name,text:text||'',images:await Promise.all((images||[]).slice(0,6).map(b64)),pdf:pdf?await b64(pdf):null})})}
-  catch(e){throw new Error('nosample')}
-  if(r.status===503)throw new Error('nokey');
-  if(r.status===404)throw new Error('nosample');
-  if(r.status===413)throw new Error('big');
-  if(!r.ok){const e=new Error('api');if(r.status===429)e.code='rate_limited';throw e}
-  return r.json();
+/* ---------- IA locale (Qwen3.5-2B dans le navigateur, WebGPU) ---------- */
+const LOCAL_ID='onnx-community/Qwen3.5-2B-ONNX-OPT';
+const LOCAL_PROMPT=`Tu lis un tableau de garanties de mutuelle santé française. Liste les avantages concrets, en phrases très simples, au vouvoiement.
+Ignore ce qui vaut 0 € ou « non pris en charge ». Si c'est en % BR, écris par exemple « remboursé jusqu'à 2 fois le tarif de la Sécu ». Mets un montant seulement s'il est écrit en euros.
+cat : soins (médecins), para (kiné, infirmier, orthophonie), douces (ostéo, chiro, psy, diététicien), dentaire, optique, audition, hospi, pharma, prevention, maternite, autre.
+n : nombre de fois autorisé (ex. 3 séances), sinon null. multi : true si on peut l'utiliser sans limite (consultations, pharmacie).
+Réponds uniquement avec ce JSON :
+{"assureur":"","nom":"","avantages":[{"cat":"douces","titre":"Ostéopathie","resume":"3 séances par an, jusqu'à 40 € chacune.","n":3,"multi":false,"montant":40,"montant_type":"par séance","periode":"par an","details":""}]}`;
+let local=null,localP=null;
+async function hasGPU(){try{return !!(navigator.gpu&&await navigator.gpu.requestAdapter())}catch(e){return false}}
+function loadLocal(){
+  if(localP)return localP;
+  localP=(async()=>{
+    const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0');
+    const files={};const fmt=x=>(x/1e9).toLocaleString('fr-FR',{maximumFractionDigits:2});
+    const cb=p=>{if(p.status==='progress'&&p.total){files[p.file]=[p.loaded,p.total];let l=0,t=0;for(const [a,b] of Object.values(files)){l+=a;t+=b}t=Math.max(t,2.2e9);
+      st(`Installation de l'IA sur votre appareil (une seule fois) : ${fmt(l)} / ${fmt(t)} Go`,5+30*l/t)}};
+    const processor=await T.AutoProcessor.from_pretrained(LOCAL_ID,{progress_callback:cb});
+    const model=await T.Qwen3_5ForConditionalGeneration.from_pretrained(LOCAL_ID,{dtype:{embed_tokens:'q4',vision_encoder:'fp16',decoder_model_merged:'q4'},device:'webgpu',progress_callback:cb});
+    try{localStorage.setItem(LS+'-ia','1')}catch(e){}
+    return local={T,processor,model};
+  })();
+  localP.catch(()=>{localP=null});
+  return localP;
 }
-async function analyse(name,text,images,pdf){
-  if(!sample)return viaApi(name,{text,images,pdf});
+async function localGen(prompt,image,label,pct){
+  const {T,processor,model}=await loadLocal();
+  const text='<|im_start|>user\n'+(image?'<|vision_start|><|image_pad|><|vision_end|>':'')+prompt+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
+  const inputs=image?await processor(text,image):await processor(text);
+  let out='';
+  const streamer=new T.TextStreamer(processor.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:t=>{out+=t;
+    const n=(out.match(/"titre"/g)||[]).length;st(`${label} : ${n} avantage${n>1?'s':''} repéré${n>1?'s':''}…`,pct)}});
+  await model.generate({...inputs,max_new_tokens:2500,do_sample:false,streamer});
+  return out;
+}
+function parseLoose(s){
+  try{const j=JSON.parse(s.slice(s.indexOf('{'),s.lastIndexOf('}')+1));if(j&&Array.isArray(j.avantages))return j}catch(e){}
+  const av=[];const re=/\{[^{}]*"titre"[^{}]*\}/g;let m;
+  while((m=re.exec(s)))try{av.push(JSON.parse(m[0]))}catch(e){}
+  const g=k=>{const r=s.match(new RegExp('"'+k+'"\\s*:\\s*"([^"]*)"'));return r?r[1]:''};
+  return {assureur:g('assureur'),nom:g('nom'),avantages:av};
+}
+async function toRaw(T,blob){
+  const raw=await T.RawImage.fromBlob(blob);
+  const k=Math.min(1,1280/Math.max(raw.width,raw.height));
+  const w=Math.max(64,Math.round(raw.width*k/32)*32),h=Math.max(64,Math.round(raw.height*k/32)*32);
+  return raw.resize(w,h);
+}
+async function viaLocal(name,{text,images}){
+  if(!await hasGPU())throw new Error('nogpu');
+  let first=true;try{first=!localStorage.getItem(LS+'-ia')}catch(e){}
+  if(first&&!local&&!await confirmBox('Installer l\'IA sur cet appareil ?','La lecture se fait entièrement sur votre appareil : votre contrat n\'est envoyé nulle part. La première fois, l\'IA (environ 2,2 Go) est téléchargée puis gardée en mémoire. Préférez le Wi-Fi et un ordinateur récent.'))throw new Error('cancel');
+  const {T}=await loadLocal();
+  const res={assureur:'',nom:'',avantages:[]};const seen=new Set();
+  const add=j=>{res.assureur=res.assureur||j.assureur||'';res.nom=res.nom||j.nom||'';
+    for(const a of j.avantages||[]){const k=(a.cat+'|'+String(a.titre||'').toLowerCase()).trim();if(a.titre&&!seen.has(k)){seen.add(k);res.avantages.push(a)}}};
+  const t=(text||'').replace(/--- page \d+ ---/g,'').trim();
+  if(t){
+    const chunks=[];let cur='';
+    for(const line of t.split('\n')){if(cur.length+line.length>4500&&cur){chunks.push(cur);cur=''}cur+=line+'\n'}
+    if(cur.trim())chunks.push(cur);
+    const list=chunks.slice(0,8);
+    for(const [i,c] of list.entries())add(parseLoose(await localGen(LOCAL_PROMPT+'\n\nTexte du contrat :\n"""\n'+c+'\n"""',null,`Lecture ${list.length>1?`(partie ${i+1}/${list.length}) `:''}en cours`,40+55*i/list.length)));
+  }else{
+    const imgs=(images||[]).slice(0,6);
+    for(const [i,b] of imgs.entries())add(parseLoose(await localGen(LOCAL_PROMPT+'\n\nL\'image est une page du contrat.',await toRaw(T,b),`Lecture ${imgs.length>1?`(page ${i+1}/${imgs.length}) `:''}en cours`,40+55*i/imgs.length)));
+  }
+  return res;
+}
+async function analyse(name,text,images){
+  if(!sample)return viaLocal(name,{text,images});
   let imgs=images;
   if(imgs.length){const lim=await sample.limits().catch(()=>({}));if(!lim.images){if(!text.trim())throw new Error('noimg');imgs=[]}}
   const input=PROMPT+'\n\nNom du fichier : '+name+(text.trim()?'\n\nContenu texte du contrat :\n"""\n'+text+'\n"""':'\n\nLe contrat est fourni en images ci-jointes.');
@@ -435,25 +491,25 @@ async function handle(files){
   if(!files.length){st('Format non reconnu : déposez un PDF ou des images.');return}
   const pdfs=files.filter(f=>!f.type.startsWith('image/')),pics=files.filter(f=>f.type.startsWith('image/'));
   sample=await sampleP;
-  const jobs=pdfs.map(f=>({name:f.name,run:()=>!sample&&f.size<3e6?Promise.resolve({text:'',images:[],pdf:f}):readPdf(f)}));
+  const jobs=pdfs.map(f=>({name:f.name,run:()=>readPdf(f)}));
   if(pics.length)jobs.push({name:pics.length>1?pics.length+' photos':pics[0].name,run:async()=>({text:'',images:await Promise.all(pics.slice(0,8).map(imgBlob))})});
   $('pick').disabled=true;let ok=0;
   for(const [k,jb] of jobs.entries()){
     try{
       st(`Ouverture de « ${jb.name} »${jobs.length>1?` (${k+1}/${jobs.length})`:''}…`,15);
-      const {text,images,pdf}=await jb.run();
+      const {text,images}=await jb.run();
       st('Lecture du contrat en cours…',35);
-      const j=await analyse(jb.name,text,images,pdf);
+      const j=await analyse(jb.name,text,images);
       if(!(j.avantages||[]).length)throw new Error('vide');
       const demoCt=S.contracts.filter(c=>c.demo);if(demoCt.length){const ids=demoCt.map(c=>c.id);S.contracts=S.contracts.filter(c=>!c.demo);S.items=S.items.filter(i=>!ids.includes(i.ct))}
       const c=addContract(j,jb.name.replace(/\.pdf$/i,''));ok++;ctF='all';cat='all';save();render();
       st(`« ${c.name} » : ${j.avantages.length} avantages trouvés.`);
     }catch(e){
       const m=e.message;
-      st(m==='nosample'?'La lecture automatique n\'est pas disponible ici : ouvrez la page dans Claude, ou ajoutez vos avantages à la main.':
+      if(m==='cancel'){st('Installation annulée. Vous pouvez ajouter vos avantages à la main.');break}
+      st(m==='nogpu'?'Cet appareil ne peut pas faire tourner l\'IA (WebGPU indisponible). Essayez Chrome ou Edge récent sur ordinateur, ou ajoutez vos avantages à la main.':
         m==='noimg'?'Ce document est une image et la lecture d\'images n\'est pas disponible ici. Essayez un PDF texte.':
-        m==='nokey'?'La lecture automatique n\'est pas encore activée sur ce site (clé GEMINI_API_KEY à ajouter dans Vercel). Vous pouvez ajouter vos avantages à la main.':
-        m==='big'?`« ${jb.name} » est trop lourd. Essayez avec moins de pages ou des photos.`:
+        !sample&&m!=='vide'&&/memory|webgpu|device|allocat|onnx|fetch|import|session/i.test(m)?'L\'IA n\'a pas pu démarrer sur cet appareil (mémoire ou carte graphique insuffisante, ou connexion coupée). Réessayez, ou ajoutez vos avantages à la main.':
         m==='vide'?`Aucun avantage trouvé dans « ${jb.name} ». Est-ce bien un tableau de garanties ?`:
         e.code==='rate_limited'?'Trop de demandes d\'un coup : réessayez dans une minute.':
         e.code==='not_granted'?'Autorisez la lecture par Claude pour analyser vos contrats.':
