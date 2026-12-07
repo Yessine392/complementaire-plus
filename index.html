@@ -400,8 +400,7 @@ Réponds UNIQUEMENT avec un JSON valide, sans texte autour :
 /* ---------- IA locale (Qwen3.5 dans le navigateur, dans un Worker) ---------- */
 const MODES={
   gpu2b:{id:'onnx-community/Qwen3.5-2B-ONNX-OPT',device:'webgpu',dtype:{embed_tokens:'q4',vision_encoder:'fp16',decoder_model_merged:'q4'},size:2.2e9,label:'2,2 Go'},
-  gpu08:{id:'onnx-community/Qwen3.5-0.8B-ONNX-OPT',device:'webgpu',dtype:{embed_tokens:'q4',vision_encoder:'q4',decoder_model_merged:'q4'},size:0.72e9,label:'0,7 Go'},
-  cpu08:{id:'onnx-community/Qwen3.5-0.8B-ONNX-OPT',device:'wasm',dtype:{embed_tokens:'q4',vision_encoder:'q4',decoder_model_merged:'q4'},size:0.72e9,label:'0,7 Go'}};
+  gpu08:{id:'onnx-community/Qwen3.5-0.8B-ONNX-OPT',device:'webgpu',dtype:{embed_tokens:'q4',vision_encoder:'q4',decoder_model_merged:'q4'},size:0.72e9,label:'0,7 Go'}};
 const LOCAL_PROMPT=`Tu lis un tableau de garanties de mutuelle santé française. Liste les avantages concrets, en phrases très simples, au vouvoiement.
 Ignore ce qui vaut 0 € ou « non pris en charge ». Si c'est en % BR, écris par exemple « remboursé jusqu'à 2 fois le tarif de la Sécu ». Mets un montant seulement s'il est écrit en euros.
 cat : soins (médecins), para (kiné, infirmier, orthophonie), douces (ostéo, chiro, psy, diététicien), dentaire, optique, audition, hospi, pharma, prevention, maternite, autre.
@@ -446,7 +445,8 @@ if(lsGet('-busy')){lsSet('-crash',String((+lsGet('-crash')||0)+1));lsSet('-busy'
 async function pickMode(){
   const crash=+lsGet('-crash')||0;
   if(await hasGPU())return crash>=1?'gpu08':'gpu2b';
-  return 'cpu08';
+  if(lsGet('-ok')||lsGet('-ia'))lsSet('-crash',String(Math.max(1,+lsGet('-crash')||0)));
+  throw new Error('nogpu');
 }
 function startWorker(m){
   if(worker&&wmode===m)return wready;
@@ -485,16 +485,15 @@ function parseLoose(s){
 }
 async function viaLocal(name,{text,images}){
   const m=await pickMode();
-  if(!lsGet('-ok')&&!worker&&!await confirmBox('Installer l\'IA sur cet appareil ?','La lecture se fait entièrement sur votre appareil : votre contrat n\'est envoyé nulle part. La première fois, l\'IA (environ '+MODES[m].label+') est téléchargée puis gardée. Préférez le Wi-Fi.'+(m==='cpu08'?' Sans accélération graphique (WebGPU), elle tournera sur le processeur : comptez quelques minutes par contrat.':'')))throw new Error('cancel');
+  if(!lsGet('-ok')&&!worker&&!await confirmBox('Installer l\'IA sur cet appareil ?','La lecture se fait entièrement sur votre appareil : votre contrat n\'est envoyé nulle part. La première fois, l\'IA (environ '+MODES[m].label+') est téléchargée puis gardée. Préférez le Wi-Fi.'))throw new Error('cancel');
   lsSet('-busy',m);
   try{await startWorker(m)}finally{lsSet('-busy',null)}
-  if(m==='cpu08')st('Lecture sur le processeur : cela peut prendre quelques minutes, gardez la page ouverte.',38);
   const res={assureur:'',nom:'',avantages:[]};const seen=new Set();
   const add=j=>{res.assureur=res.assureur||j.assureur||'';res.nom=res.nom||j.nom||'';
     for(const a of j.avantages||[]){const k=(a.cat+'|'+String(a.titre||'').toLowerCase()).trim();if(a.titre&&!seen.has(k)){seen.add(k);res.avantages.push(a)}}};
   const t=(text||'').replace(/--- page \d+ ---/g,'').trim();
   if(t){
-    const chunks=[];let cur='';const max=m==='cpu08'?3000:4500;
+    const chunks=[];let cur='';const max=m==='gpu08'?3500:4500;
     for(const line of t.split('\n')){if(cur.length+line.length>max&&cur){chunks.push(cur);cur=''}cur+=line+'\n'}
     if(cur.trim())chunks.push(cur);
     const list=chunks.slice(0,10);
@@ -546,7 +545,7 @@ async function handle(files){
     }catch(e){
       const m=e.message;
       if(m==='cancel'){st('Installation annulée. Vous pouvez ajouter vos avantages à la main.');break}
-      st(m==='nogpu'?'Cet appareil ne peut pas faire tourner l\'IA (WebGPU indisponible). Essayez Chrome ou Edge récent sur ordinateur, ou ajoutez vos avantages à la main.':
+      st(m==='nogpu'?'L\'accélération graphique (WebGPU) est coupée dans ce navigateur, souvent après une saturation de la carte graphique. Fermez complètement Chrome, rouvrez-le et réessayez : le site prendra une IA plus légère. Sur un appareil sans WebGPU, ajoutez vos avantages à la main.':
         m==='noimg'?'Ce document est une image et la lecture d\'images n\'est pas disponible ici. Essayez un PDF texte.':
         !sample&&/device.*lost|lost.*device|gpu/i.test(m)?(lsSet('-crash',String((+lsGet('-crash')||0)+1)),'La carte graphique a saturé. Fermez et rouvrez Chrome, puis réessayez : le site utilisera une IA plus légère.'):
         !sample&&m!=='vide'&&/memory|webgpu|device|allocat|onnx|fetch|import|session/i.test(m)?'L\'IA n\'a pas pu démarrer sur cet appareil (mémoire ou carte graphique insuffisante, ou connexion coupée). Réessayez, ou ajoutez vos avantages à la main.':
