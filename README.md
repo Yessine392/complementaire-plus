@@ -8,8 +8,9 @@ avec le modèle open source Qwen3.5-2B (transformers.js + WebGPU). Le contrat ne
 
 - Premier usage : environ 2,2 Go téléchargés une fois depuis Hugging Face, puis gardés en cache.
 - Nécessite WebGPU (Chrome ou Edge récent sur ordinateur ; certains téléphones récents).
-- Sans WebGPU, les avantages s'ajoutent à la main.
-- Les coches sont enregistrées dans le navigateur (localStorage) de chaque appareil.
+- Sans WebGPU, une lecture simplifiée sans IA (règles sur le texte du PDF) prend le relais ; les avantages trouvés sont marqués « à vérifier ». Les photos et scans demandent WebGPU.
+- Les coches sont enregistrées dans le navigateur (localStorage) de chaque appareil, avec un bouton de sauvegarde / restauration (fichier JSON) pour changer d'appareil.
+- Les compteurs suivent la période de chaque avantage : année civile par défaut, ou fenêtre glissante de 2, 3 ou 4 ans (lunettes, audition…). L'historique des dates est conservé.
 
 ## Déploiement Vercel
 
