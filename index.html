@@ -82,6 +82,9 @@ select,input[type=text],input[type=number],textarea{border:1.5px solid var(--lin
 .check{display:flex;align-items:center;gap:8px;border:1.5px solid var(--ok);color:var(--ok);background:transparent;border-radius:999px;padding:6px 14px;min-height:38px;font-weight:600;font-size:14px}
 .tk.done .check{background:var(--ok);color:var(--card)}
 .used{font-size:13px;color:var(--mute)}
+.next{font-size:13px;font-weight:600;color:var(--ok)}
+.src{font-size:12px;color:var(--mute);border:1px dashed var(--line);border-radius:8px;padding:2px 7px;align-self:flex-start}
+input[type=search]{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
 .more{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--mute);font-size:20px}
 .more:hover{background:var(--soft)}
 .empty{border:2px dashed var(--line);border-radius:22px;padding:40px 22px;text-align:center;color:var(--mute)}
@@ -117,7 +120,7 @@ dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
         <div class="kpis">
           <div><b id="kUsed">0</b><span>avantages utilisés</span></div>
           <div><b id="kLeft">0</b><span>encore disponibles</span></div>
-          <div><b id="kCt">0</b><span>contrat(s)</span></div>
+          <div><b id="kEur">0 €</b><span>encore à utiliser*</span></div>
         </div>
       </div>
     </div>
@@ -139,6 +142,7 @@ dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
 <main class="band"><div class="wrap">
   <div class="tools">
     <div class="chips" id="chips" role="toolbar" aria-label="Catégories"></div>
+    <div style="flex:1 1 200px"><input type="search" id="q" placeholder="Rechercher (kiné, lunettes…)" aria-label="Rechercher un avantage"></div>
     <div style="flex:0 1 220px"><select id="ctFilter" aria-label="Contrat"></select></div>
     <label class="tog"><input type="checkbox" id="hideDone">Masquer ce qui est fait</label>
     <button class="btn plain" id="add" type="button">+ Ajouter un avantage</button>
@@ -153,8 +157,10 @@ dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
 
 <footer class="band" style="padding-top:0"><div class="wrap">
   <p id="saveNote" class="note">Vos données restent dans votre espace.</p>
-  <p>Nouvelle année ? Remettez les compteurs à zéro sans perdre vos avantages.</p>
-  <div class="row"><button class="btn plain" id="reset" type="button">Tout décocher pour une nouvelle année</button><button class="btn plain" id="wipe" type="button">Tout effacer</button></div>
+  <p>Les compteurs repartent à zéro tout seuls au 1er janvier, ou au bout de 2, 3 ou 4 ans pour les avantages qui le précisent (lunettes, audition…). L'historique est gardé.</p>
+  <p class="note">* Estimation à partir des montants en euros écrits dans vos contrats, hors remboursement de la Sécurité sociale.</p>
+  <div class="row"><button class="btn plain" id="exp" type="button">Sauvegarder mes données</button><button class="btn plain" id="imp" type="button">Restaurer une sauvegarde</button><button class="btn plain" id="reset" type="button">Décocher la période en cours</button><button class="btn plain" id="wipe" type="button">Tout effacer</button></div>
+  <input type="file" id="impFile" accept="application/json,.json" hidden>
   <p class="note" style="margin-top:18px">La lecture des contrats est faite par une IA (ici, Qwen3.5 sur votre appareil) et peut se tromper : en cas de doute, vérifiez votre tableau de garanties ou appelez votre mutuelle. Les montants s'ajoutent en général au remboursement de la Sécurité sociale.</p>
 </div></footer>
 
@@ -172,7 +178,7 @@ dialog label{font-size:14px;font-weight:500;display:grid;gap:4px}
   </div>
   <div class="two">
     <label>Le montant est<select id="fAmtT"><option value="">—</option><option>par séance</option><option>par an</option><option>par équipement</option><option>par acte</option><option>au total</option><option>par jour</option></select></label>
-    <label>Période<input type="text" id="fPer" placeholder="par an"></label>
+    <label>Période<select id="fPer"><option>par an</option><option>tous les 2 ans</option><option>tous les 3 ans</option><option>tous les 4 ans</option><option>par séjour</option><option>au total</option></select></label>
   </div>
   <label>Détails<textarea id="fDet" rows="2"></textarea></label>
   <div class="row" style="justify-content:space-between">
@@ -238,26 +244,51 @@ function save(){
 const sampleP=(async()=>{try{if(typeof claude==='undefined')return null;return await claude.use('sample')}catch(e){return null}})();
 sampleP.then(s=>{sample=s;if(!s)document.querySelector('#drop small').textContent='PDF, photos ou captures d\'écran. L\'IA tourne sur votre appareil : votre contrat n\'est envoyé nulle part.'});
 
+/* ---------- périodes : les compteurs repartent seuls ---------- */
+const perYears=i=>{const s=String(i.per||'').toLowerCase();const m=s.match(/(\d+)\s*ans/);if(m)return Math.max(1,+m[1]);if(/total|vie|unique/.test(s))return 0;return 1};
+const addYears=(d,n)=>{const x=new Date(d+'T12:00');x.setFullYear(x.getFullYear()+n);return x};
+const nowD=()=>new Date();
+function cur(i){
+  const y=perYears(i);if(!y)return i.used.slice();
+  if(y===1){const yr=String(nowD().getFullYear());return i.used.filter(d=>d.slice(0,4)===yr)}
+  return i.used.filter(d=>addYears(d,y)>nowD());
+}
+function nextDate(i){
+  const c=cur(i);if(!c.length)return null;const y=perYears(i);if(!y)return null;
+  if(y===1)return new Date(nowD().getFullYear()+1,0,1);
+  return addYears(c.slice().sort()[0],y);
+}
+const fmtD=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+const PERUNIT=/séance|acte|jour|équipement|consultation/;
+function eurLeft(i){
+  if(i.amt==null||i.amt===''||isNaN(i.amt))return 0;const u=cur(i).length;
+  if(PERUNIT.test(i.amtT||'')){if(i.n)return i.amt*Math.max(0,i.n-u);return 0}
+  return u?0:+i.amt;
+}
+/* retire une utilisation de la période en cours (la plus récente) */
+function popCur(i){const c=cur(i);if(!c.length)return;const d=c[c.length-1];const k=i.used.lastIndexOf(d);if(k>-1)i.used.splice(k,1)}
+
 /* ---------- rendu ---------- */
-const isDone=i=>i.n?i.used.length>=i.n:(!i.multi&&i.used.length>0);
+const isDone=i=>{const u=cur(i).length;return i.n?u>=i.n:(!i.multi&&u>0)};
 function render(){
   const its=S.items.filter(i=>ctF==='all'||i.ct===ctF);
+  const q=($('q').value||'').trim().toLowerCase();
   const done=its.filter(isDone).length;
-  $('kUsed').textContent=its.reduce((a,i)=>a+(i.used.length?1:0),0);
+  $('kUsed').textContent=its.reduce((a,i)=>a+(cur(i).length?1:0),0);
   $('kLeft').textContent=its.length-done;
-  $('kCt').textContent=S.contracts.length;
-  const pct=its.length?its.filter(i=>i.used.length).length/its.length:0;
+  $('kEur').textContent=Math.round(its.reduce((a,i)=>a+eurLeft(i),0)).toLocaleString('fr-FR')+' €';
+  const pct=its.length?its.filter(i=>cur(i).length).length/its.length:0;
   $('arc').setAttribute('stroke-dasharray',(pct*264).toFixed(1)+' 264');
   const counts={};its.forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
   $('chips').innerHTML=`<button class="chip" data-c="all" aria-pressed="${cat==='all'}">Tout<em>${its.length}</em></button>`+
     CATS.filter(c=>counts[c[0]]).map(c=>`<button class="chip" data-c="${c[0]}" aria-pressed="${cat===c[0]}">${c[1]}<em>${counts[c[0]]}</em></button>`).join('');
   $('ctFilter').innerHTML=`<option value="all">Tous les contrats</option>`+S.contracts.map(c=>`<option value="${esc(c.id)}"${ctF===c.id?' selected':''}>${esc(c.name)}</option>`).join('');
   const hide=$('hideDone').checked;
-  const show=its.filter(i=>(cat==='all'||i.cat===cat)&&!(hide&&isDone(i)));
+  const show=its.filter(i=>(cat==='all'||i.cat===cat)&&!(hide&&isDone(i))&&(!q||(i.title+' '+i.sum+' '+(i.det||'')).toLowerCase().includes(q)));
   if(!S.items.length){
     $('list').innerHTML=`<div class="empty"><h2>Aucun contrat pour l'instant</h2><p>Déposez votre tableau de garanties en haut de la page, ou regardez l'exemple pour voir à quoi ça ressemble.</p></div>`;
   }else if(!show.length){
-    $('list').innerHTML=`<div class="empty"><h2>Rien à afficher</h2><p>${hide?'Tout est fait dans cette catégorie, bravo.':'Aucun avantage ne correspond à ce filtre.'}</p></div>`;
+    $('list').innerHTML=`<div class="empty"><h2>Rien à afficher</h2><p>${q?'Aucun avantage ne contient « '+esc(q)+' ».':hide?'Tout est fait dans cette catégorie, bravo.':'Aucun avantage ne correspond à ce filtre.'}</p></div>`;
   }else{
     $('list').innerHTML=CATS.filter(c=>show.some(i=>i.cat===c[0])).map(c=>{
       const g=show.filter(i=>i.cat===c[0]);
@@ -269,24 +300,28 @@ function render(){
 }
 function card(i){
   const ct=S.contracts.find(c=>c.id===i.ct);
+  const u=cur(i).length;
   let ctl;
   if(i.n&&i.n<=12){
-    ctl=`<div class="dots" role="group" aria-label="Utilisations">${Array.from({length:i.n},(_,k)=>`<button class="dot${k<i.used.length?' f':''}" data-dot="${k}" type="button" aria-label="Utilisation ${k+1}${k<i.used.length?' (faite)':''}">${k<i.used.length?'✓':''}</button>`).join('')}</div>`;
+    ctl=`<div class="dots" role="group" aria-label="Utilisations">${Array.from({length:i.n},(_,k)=>`<button class="dot${k<u?' f':''}" data-dot="${k}" type="button" aria-pressed="${k<u}" aria-label="Utilisation ${k+1}${k<u?' (faite)':''}">${k<u?'✓':''}</button>`).join('')}</div>`;
   }else if(i.n){
-    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${i.used.length} / ${i.n}<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
+    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${u} / ${i.n}<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
   }else if(i.multi){
-    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${i.used.length} fois<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
+    ctl=`<div class="ctr"><button data-minus type="button" aria-label="Retirer une utilisation">−</button>${u} fois<button data-plus type="button" aria-label="Ajouter une utilisation">+</button></div>`;
   }else{
-    ctl=`<button class="check" data-toggle type="button">${i.used.length?'✓ Fait':'Marquer comme fait'}</button>`;
+    ctl=`<button class="check" data-toggle type="button" aria-pressed="${!!u}">${u?'✓ Fait':'Marquer comme fait'}</button>`;
   }
-  const last=i.used.length?i.used[i.used.length-1]:null;
+  const last=i.used.length?i.used.slice().sort().pop():null;
+  const nx=isDone(i)?nextDate(i):null;
+  const per=perYears(i)>1&&!/\d\s*ans/.test(i.sum||'')?`<span class="note"> · tous les ${perYears(i)} ans</span>`:'';
   const amt=i.amt!=null&&i.amt!==''?`<div class="amt">${esc(eur(i.amt))}<small>${esc(i.amtT||'')}</small></div>`:'';
   return `<article class="tk${isDone(i)?' done':''}" data-id="${esc(i.id)}">
     <button class="more" data-edit type="button" aria-label="Modifier">⋯</button>
     <h3>${esc(i.title)}</h3>${amt}
-    <p>${esc(i.sum)}</p>${i.det?`<p class="note">${esc(i.det)}</p>`:''}
+    <p>${esc(i.sum)}${per}</p>${i.det?`<p class="note">${esc(i.det)}</p>`:''}${i.src==='regles'?'<span class="src">Lu sans IA : à vérifier</span>':''}
     <div class="meta">${ctl}<span class="tag" title="${esc(ct?ct.name:'')}">${esc(ct?ct.name:'')}</span></div>
-    ${last?`<div class="used">Dernière fois : ${new Date(last+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long'})}</div>`:''}
+    ${nx?`<div class="next">Disponible à nouveau le ${fmtD(nx)}</div>`:''}
+    ${last?`<div class="used">Dernière fois : ${fmtD(new Date(last+'T12:00'))}</div>`:''}
   </article>`;
 }
 
@@ -294,13 +329,14 @@ function card(i){
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){cat=b.dataset.c;render()}});
 $('ctFilter').addEventListener('change',e=>{ctF=e.target.value;render()});
 $('hideDone').addEventListener('change',render);
+$('q').addEventListener('input',render);
 $('list').addEventListener('click',e=>{
   const t=e.target.closest('button');const a=e.target.closest('.tk');if(!t||!a)return;
   const i=S.items.find(x=>x.id===a.dataset.id);if(!i)return;
-  if(t.dataset.dot!=null){const k=+t.dataset.dot;if(k<i.used.length)i.used=i.used.slice(0,k);else while(i.used.length<=k)i.used.push(today())}
-  else if(t.hasAttribute('data-plus')){if(!i.n||i.used.length<i.n)i.used.push(today())}
-  else if(t.hasAttribute('data-minus'))i.used.pop();
-  else if(t.hasAttribute('data-toggle'))i.used=i.used.length?[]:[today()];
+  if(t.dataset.dot!=null){const k=+t.dataset.dot;if(k<cur(i).length){while(cur(i).length>k)popCur(i)}else while(cur(i).length<=k)i.used.push(today())}
+  else if(t.hasAttribute('data-plus')){if(!i.n||cur(i).length<i.n)i.used.push(today())}
+  else if(t.hasAttribute('data-minus'))popCur(i);
+  else if(t.hasAttribute('data-toggle')){if(cur(i).length)while(cur(i).length)popCur(i);else i.used.push(today())}
   else if(t.hasAttribute('data-edit'))return openEdit(i);
   save();render();
 });
@@ -310,8 +346,22 @@ $('ctList').addEventListener('click',async e=>{
   const prev=JSON.stringify(S);S.contracts=S.contracts.filter(x=>x!==c);S.items=S.items.filter(i=>i.ct!==c.id);if(ctF===c.id)ctF='all';
   save();render();toast('Contrat retiré',()=>{S=JSON.parse(prev);save();render()});
 });
-$('reset').addEventListener('click',async()=>{if(!await confirmBox('Nouvelle année ?','Toutes les cases seront décochées. Vos avantages restent en place.'))return;
-  const prev=JSON.stringify(S);S.items.forEach(i=>i.used=[]);S.year=new Date().getFullYear();save();render();toast('Compteurs remis à zéro',()=>{S=JSON.parse(prev);save();render()})});
+$('reset').addEventListener('click',async()=>{if(!await confirmBox('Décocher la période en cours ?','Les utilisations de cette période seront retirées. Vos avantages restent en place.'))return;
+  const prev=JSON.stringify(S);S.items.forEach(i=>{while(cur(i).length)popCur(i)});save();render();toast('Compteurs remis à zéro',()=>{S=JSON.parse(prev);save();render()})});
+/* sauvegarde / restauration */
+$('exp').addEventListener('click',async()=>{
+  const json=JSON.stringify({app:'complementaire-plus',v:1,date:today(),data:S},null,1);
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download='complementaire-plus-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('Sauvegarde téléchargée')}
+  catch(e){try{await navigator.clipboard.writeText(json);toast('Sauvegarde copiée dans le presse-papiers')}catch(e2){toast('Sauvegarde impossible ici')}}
+});
+$('imp').addEventListener('click',()=>$('impFile').click());
+$('impFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const d=j.data||j;if(!Array.isArray(d.items)||!Array.isArray(d.contracts))throw 0;
+    if(!await confirmBox('Restaurer cette sauvegarde ?','Vos données actuelles seront remplacées par celles du fichier.'))return;
+    const prev=JSON.stringify(S);S=Object.assign({contracts:[],items:[]},d);S.items.forEach(i=>{if(!Array.isArray(i.used))i.used=[]});ctF='all';cat='all';save();render();toast('Sauvegarde restaurée',()=>{S=JSON.parse(prev);save();render()})}
+  catch(err){toast('Ce fichier n\'est pas une sauvegarde Complémentaire +')}
+});
 $('wipe').addEventListener('click',async()=>{if(!await confirmBox('Tout effacer ?','Contrats, avantages et coches seront supprimés.'))return;
   const prev=JSON.stringify(S);S={contracts:[],items:[],year:new Date().getFullYear()};ctF='all';cat='all';save();render();toast('Tout a été effacé',()=>{S=JSON.parse(prev);save();render()})});
 
@@ -329,7 +379,7 @@ function openEdit(i){
   $('dlgT').textContent=i?'Modifier l\'avantage':'Ajouter un avantage';
   $('fTitle').value=i?i.title:'';$('fSum').value=i?i.sum:'';$('fCat').value=i?i.cat:(cat!=='all'?cat:'soins');
   $('fCt').value=i?i.ct:(ctF!=='all'?ctF:S.contracts[0].id);$('fN').value=i&&i.n?i.n:'';$('fAmt').value=i&&i.amt!=null?i.amt:'';
-  $('fAmtT').value=i?i.amtT||'':'';$('fPer').value=i?i.per||'':'par an';$('fDet').value=i?i.det||'':'';
+  $('fAmtT').value=i?i.amtT||'':'';{const v=i&&i.per?i.per:'par an';if(![...$('fPer').options].some(o=>o.value===v))$('fPer').add(new Option(v));$('fPer').value=v}$('fDet').value=i?i.det||'':'';
   $('fDel').hidden=!i;$('dlg').returnValue='';$('dlg').showModal();
 }
 $('add').addEventListener('click',()=>openEdit(null));
@@ -337,7 +387,7 @@ $('dlg').addEventListener('close',()=>{
   if($('dlg').returnValue!=='ok'||!$('fTitle').value.trim())return;
   const v={title:$('fTitle').value.trim(),sum:$('fSum').value.trim(),cat:$('fCat').value,ct:$('fCt').value,n:parseInt($('fN').value)||null,
     amt:$('fAmt').value===''?null:+$('fAmt').value,amtT:$('fAmtT').value,per:$('fPer').value.trim(),det:$('fDet').value.trim()};
-  if(editing){Object.assign(editing,v);if(editing.n&&editing.used.length>editing.n)editing.used.length=editing.n}
+  if(editing){Object.assign(editing,v);if(editing.n)while(cur(editing).length>editing.n)popCur(editing)}
   else S.items.push(Object.assign({id:uid(),used:[]},v));
   save();render();
 });
@@ -504,8 +554,75 @@ async function viaLocal(name,{text,images}){
   }
   return res;
 }
+/* ---------- lecture sans IA : règles sur le texte du PDF ---------- */
+const RULES=[
+ [/t[ée]l[ée]\s*-?consult/,'autre','Téléconsultation'],[/ost[ée]o/,'douces','Ostéopathie'],[/chiro/,'douces','Chiropraxie'],[/acupunct/,'douces','Acupuncture'],
+ [/psycholog|psychoth[ée]rap/,'douces','Psychologue'],[/di[ée]t[ée]ti/,'douces','Diététicien'],[/sophrolog/,'douces','Sophrologie'],[/[ée]tiopath/,'douces','Étiopathie'],
+ [/m[ée]decines?\s+(douces|naturelles|alternatives|compl[ée]mentaires)/,'douces','Médecines douces'],
+ [/podolog|p[ée]dicur/,'para','Podologue'],[/kin[ée]/,'para','Kinésithérapie'],[/orthophon/,'para','Orthophonie'],[/orthoptie|orthoptiste/,'para','Orthoptie'],[/infirmi/,'para','Soins infirmiers'],
+ [/lentille/,'optique','Lentilles'],[/chirurgie\s+r[ée]fractive|laser|myopie/,'optique','Chirurgie des yeux'],[/lunette|monture|verres?\s/,'optique','Lunettes'],
+ [/d[ée]tartrage/,'dentaire','Détartrage'],[/implant/,'dentaire','Implants dentaires'],[/orthodont/,'dentaire','Orthodontie'],
+ [/proth[èe]se.*dentaire|couronne|bridge|inlay/,'dentaire','Prothèses dentaires'],[/parodont/,'dentaire','Parodontologie'],[/soins\s+dentaires|dentaire/,'dentaire','Soins dentaires'],
+ [/audio|auditi|appareillage\s+auditif/,'audition','Appareils auditifs'],
+ [/chambre\s+particuli/,'hospi','Chambre particulière'],[/forfait\s+journalier/,'hospi','Forfait journalier'],[/accompagn/,'hospi','Lit accompagnant'],
+ [/honoraires.*(chirurg|hospital)|hospitalisation|frais\s+de\s+s[ée]jour/,'hospi','Hospitalisation'],
+ [/vaccin/,'prevention','Vaccins'],[/sport|bien-?\s*[êe]tre|salle\s+de\s+sport/,'prevention','Sport et bien-être'],[/sevrage|tabac/,'prevention','Arrêt du tabac'],
+ [/d[ée]pistage|bilan\s+de\s+sant[ée]|pr[ée]vention/,'prevention','Prévention'],[/contracept/,'prevention','Contraception'],
+ [/naissance|maternit|adoption/,'maternite','Naissance'],[/cure\s+thermale/,'autre','Cure thermale'],[/aide\s+m[ée]nag|assistance/,'autre','Assistance'],
+ [/sp[ée]cialiste/,'soins','Médecins spécialistes'],[/g[ée]n[ée]raliste/,'soins','Médecin généraliste'],[/analyse|laboratoire|biolog/,'soins','Analyses médicales'],
+ [/radio|imagerie|[ée]chograph|irm|scanner/,'soins','Radiologie'],[/consultation|visite/,'soins','Consultations'],
+ [/pharmac|m[ée]dicament/,'pharma','Médicaments']];
+const num=s=>parseFloat(String(s).replace(/\s/g,'').replace(',','.'));
+function ruleLine(line){
+  const l=line.toLowerCase().replace(/\s+/g,' ');
+  const r=RULES.find(x=>x[0].test(l));if(!r)return null;
+  if(/non\s+(pris|rembours|couvert)|exclu|n[ée]ant/.test(l)&&!/\d/.test(l))return null;
+  const eu=l.match(/(\d[\d\s]*(?:[.,]\d+)?)\s*(?:€|eur\b|euros?)/);
+  const br=l.match(/(\d{2,3})\s*%\s*(?:de\s+la\s+)?(?:br|brss|bdr|tm|base)/);
+  const cnt=l.match(/(\d{1,2})\s*(s[ée]ances?|consultations?|actes?|fois|jours?|paires?|nuits?|[ée]quipements?)/)||l.match(/limit[ée]e?s?\s+[àa]\s+(\d{1,2})/);
+  const yrs=l.match(/tous\s+les\s+(\d)\s+ans|par\s+p[ée]riode\s+de\s+(\d)\s+ans|(\d)\s+ans/);
+  const sante=/100\s*%\s*sant[ée]|reste\s+[àa]\s+charge\s+(z[ée]ro|0)/.test(l);
+  const amt=eu?num(eu[1]):null;
+  if(amt===0&&!br&&!sante)return null;
+  if(amt==null&&!br&&!sante&&!cnt)return null;
+  let n=cnt?parseInt(cnt[1]):null;
+  if(!n&&(r[1]==='optique'&&r[2]==='Lunettes'||r[1]==='audition'))n=1;
+  const y=yrs?+(yrs[1]||yrs[2]||yrs[3]):1;
+  const per=y>1?`tous les ${y} ans`:'par an';
+  let amtT='';
+  if(amt!=null){amtT=/par\s+(s[ée]ance|consultation)/.test(l)||(cnt&&/s[ée]ance/.test(cnt[2]||''))?'par séance':/par\s+(jour|nuit)/.test(l)||r[1]==='hospi'&&/chambre|accompagn|journalier/.test(l)?'par jour':/par\s+acte/.test(l)?'par acte':r[1]==='optique'&&/lunette|monture|verre/.test(l)||r[1]==='audition'?'par équipement':'par an'}
+  const parts=[];
+  const unit=!cnt?'équipement':/s[ée]ance/.test(cnt[2]||'s')?'séance':/consult/.test(cnt[2]||'')?'consultation':/[ée]quipement|paire/.test(cnt[2]||'')?'équipement':'fois';
+  if(n)parts.push(`${n} ${unit}${n>1&&unit!=='fois'?'s':''} ${per}`);
+  if(amt!=null)parts.push(`jusqu'à ${eur(amt)} ${amtT}`);
+  if(br){const k=+br[1]/100;parts.push(k<=1?'remboursé au tarif de la Sécu (Sécu comprise)':`remboursé jusqu'à ${k.toLocaleString('fr-FR')} fois le tarif de la Sécu (Sécu comprise)`)}
+  if(sante)parts.push('sans reste à charge avec le panier 100 % Santé');
+  const multi=!n&&(amtT==='par jour'||amt==null&&!!(br||sante)&&/soins|pharma|dentaire/.test(r[1]));
+  const s=parts.join(', ');
+  return {cat:r[1],titre:r[2],resume:s.charAt(0).toUpperCase()+s.slice(1)+'.',n,multi,montant:amt,montant_type:amtT,periode:per,details:'',src:'regles',_raw:line.trim().slice(0,160)};
+}
+function viaRules(text){
+  const out=[];const seen=new Map();
+  for(const line of String(text||'').split('\n')){
+    if(line.trim().length<6)continue;
+    const a=ruleLine(line);if(!a)continue;
+    const k=a.cat+'|'+a.titre;
+    if(seen.has(k)){const b=seen.get(k);if(!b.montant&&a.montant)Object.assign(b,a);continue}
+    seen.set(k,a);out.push(a);
+  }
+  out.forEach(a=>{a.details='Ligne du contrat : « '+a._raw+' »';delete a._raw});
+  const first=String(text||'').split('\n').find(l=>/mutuelle|assurance|sant[ée]|pr[ée]voyance/i.test(l))||'';
+  return {assureur:'',nom:first.split(/\s[-–|]\s/)[0].trim().slice(0,50),avantages:out,regles:true};
+}
 async function analyse(name,text,images){
-  if(!sample)return viaLocal(name,{text,images});
+  if(!sample){
+    try{return await viaLocal(name,{text,images})}
+    catch(e){
+      /* pas de carte graphique utilisable : lecture simplifiée par règles si le PDF contient du texte */
+      if(e.message==='nogpu'&&String(text||'').replace(/--- page \d+ ---/g,'').trim().length>40){const r=viaRules(text);if(r.avantages.length)return r}
+      throw e;
+    }
+  }
   let imgs=images;
   if(imgs.length){const lim=await sample.limits().catch(()=>({}));if(!lim.images){if(!text.trim())throw new Error('noimg');imgs=[]}}
   const input=PROMPT+'\n\nNom du fichier : '+name+(text.trim()?'\n\nContenu texte du contrat :\n"""\n'+text+'\n"""':'\n\nLe contrat est fourni en images ci-jointes.');
@@ -520,7 +637,7 @@ function addContract(j,fname,demo){
   (j.avantages||[]).forEach(a=>{
     const n=parseInt(a.n);const amt=parseFloat(a.montant);
     S.items.push({id:uid(),ct:c.id,cat:CATMAP[a.cat]?a.cat:'autre',title:String(a.titre||'Avantage').slice(0,60),sum:String(a.resume||'').slice(0,200),
-      n:n>0&&n<100?n:null,multi:!!a.multi,amt:isNaN(amt)?null:amt,amtT:String(a.montant_type||'').includes('|')?'':String(a.montant_type||''),per:String(a.periode||''),det:String(a.details||'').slice(0,240),used:[]});
+      n:n>0&&n<100?n:null,multi:!!a.multi,amt:isNaN(amt)?null:amt,amtT:String(a.montant_type||'').includes('|')?'':String(a.montant_type||''),per:String(a.periode||''),det:String(a.details||'').slice(0,240),used:[],src:a.src==='regles'?'regles':undefined});
   });
   return c;
 }
@@ -541,7 +658,7 @@ async function handle(files){
       if(!(j.avantages||[]).length)throw new Error('vide');
       const demoCt=S.contracts.filter(c=>c.demo);if(demoCt.length){const ids=demoCt.map(c=>c.id);S.contracts=S.contracts.filter(c=>!c.demo);S.items=S.items.filter(i=>!ids.includes(i.ct))}
       const c=addContract(j,jb.name.replace(/\.pdf$/i,''));ok++;ctF='all';cat='all';save();render();
-      st(`« ${c.name} » : ${j.avantages.length} avantages trouvés.`);
+      st(j.regles?`« ${c.name} » : ${j.avantages.length} avantages trouvés par lecture simplifiée (sans IA, cet appareil n'a pas d'accélération graphique). Vérifiez-les et corrigez avec ⋯.`:`« ${c.name} » : ${j.avantages.length} avantages trouvés.`);
     }catch(e){
       const m=e.message;
       if(m==='cancel'){st('Installation annulée. Vous pouvez ajouter vos avantages à la main.');break}
