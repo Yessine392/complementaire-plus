@@ -313,7 +313,7 @@ function card(i){
   }
   const last=i.used.length?i.used.slice().sort().pop():null;
   const nx=isDone(i)?nextDate(i):null;
-  const per=perYears(i)>1?`<span class="note"> · tous les ${perYears(i)} ans</span>`:'';
+  const per=perYears(i)>1&&!/\d\s*ans/.test(i.sum||'')?`<span class="note"> · tous les ${perYears(i)} ans</span>`:'';
   const amt=i.amt!=null&&i.amt!==''?`<div class="amt">${esc(eur(i.amt))}<small>${esc(i.amtT||'')}</small></div>`:'';
   return `<article class="tk${isDone(i)?' done':''}" data-id="${esc(i.id)}">
     <button class="more" data-edit type="button" aria-label="Modifier">⋯</button>
